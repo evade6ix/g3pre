@@ -1,5 +1,5 @@
 export type SalesInterval = "day" | "month" | "year";
-export const SALES_METRICS = ["total_sales", "orders", "gross_sales", "discounts", "returns", "net_sales", "shipping_charges", "taxes"] as const;
+export const SALES_METRICS = ["total_sales"] as const;
 export type SalesMetric = typeof SALES_METRICS[number];
 export type SalesValues = Record<SalesMetric, number>;
 export type SalesRow = SalesValues & { period: string };
