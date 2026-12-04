@@ -1,6 +1,7 @@
 "use client";
 
 import OrderComments from "./OrderComments";
+import SalesDashboard from "./SalesDashboard";
 import ItemFulfillment from "./ItemFulfillment";
 import { remainingQuantity } from "../lib/line-items";
 
@@ -19,7 +20,7 @@ type ProductOrder = { orderId: string; orderName: string; hasTimelineComment?: b
 const surface = "rounded-2xl border border-white/10 bg-[#151e2c] shadow-[0_12px_40px_rgba(0,0,0,.15)]";
 
 export default function HomePage() {
-  const [tab, setTab] = useState<"orders" | "products">("orders");
+  const [tab, setTab] = useState<"orders" | "products" | "sales">("orders");
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -189,20 +190,20 @@ export default function HomePage() {
           <button onClick={() => void refresh()} disabled={loading} className="rounded-xl border border-white/15 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 disabled:opacity-50">{loading ? "Syncing…" : "↻  Refresh orders"}</button>
         </header>
 
-        <div className="mb-8"><p className="text-sm text-slate-400">A clear view of every open preorder, from arrival to pickup or shipment.</p><h2 className="mt-2 text-3xl font-semibold tracking-tight text-white md:text-4xl">Today’s queue</h2></div>
+        {tab !== "sales" && <><div className="mb-8"><p className="text-sm text-slate-400">A clear view of every open preorder, from arrival to pickup or shipment.</p><h2 className="mt-2 text-3xl font-semibold tracking-tight text-white md:text-4xl">Today’s queue</h2></div>
         <section className="mb-8 grid gap-4 sm:grid-cols-3">
           <Stat label="Open preorder orders" value={preorderOrders.length} hint="Across your preorder collection" />
           <Stat label="Pickup queue" value={pickupCount} hint="Customer collection" />
           <Stat label="Preorder units" value={unitCount} hint="Still unfulfilled" />
-        </section>
+        </section></>}
 
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex rounded-xl border border-white/10 bg-white/5 p-1"><button onClick={() => setTab("orders")} className={`rounded-lg px-5 py-2.5 text-sm font-semibold transition ${tab === "orders" ? "bg-cyan-300 text-[#0b1220]" : "text-slate-400 hover:text-white"}`}>Orders</button><button onClick={() => setTab("products")} className={`rounded-lg px-5 py-2.5 text-sm font-semibold transition ${tab === "products" ? "bg-cyan-300 text-[#0b1220]" : "text-slate-400 hover:text-white"}`}>Products</button></div>
-          <div className="flex w-full flex-wrap gap-3 sm:w-auto"><input aria-label="Search orders and products" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search order, product, SKU…" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#151e2c] px-4 py-2.5 text-sm outline-none placeholder:text-slate-500 focus:border-cyan-300 sm:w-72" />{tab === "orders" && <select aria-label="Delivery method" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)} className="rounded-xl border border-white/10 bg-[#151e2c] px-3 py-2.5 text-sm text-slate-200"><option value="all">All methods</option><option value="pickup">Pickup</option><option value="shipping">Shipping</option></select>}</div>
+          <div className="flex rounded-xl border border-white/10 bg-white/5 p-1"><button onClick={() => setTab("orders")} className={`rounded-lg px-5 py-2.5 text-sm font-semibold transition ${tab === "orders" ? "bg-cyan-300 text-[#0b1220]" : "text-slate-400 hover:text-white"}`}>Orders</button><button onClick={() => setTab("products")} className={`rounded-lg px-5 py-2.5 text-sm font-semibold transition ${tab === "products" ? "bg-cyan-300 text-[#0b1220]" : "text-slate-400 hover:text-white"}`}>Products</button><button onClick={() => setTab("sales")} className={`rounded-lg px-5 py-2.5 text-sm font-semibold transition ${tab === "sales" ? "bg-cyan-300 text-[#0b1220]" : "text-slate-400 hover:text-white"}`}>Sales</button></div>
+          {tab !== "sales" && <div className="flex w-full flex-wrap gap-3 sm:w-auto"><input aria-label="Search orders and products" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search order, product, SKU…" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#151e2c] px-4 py-2.5 text-sm outline-none placeholder:text-slate-500 focus:border-cyan-300 sm:w-72" />{tab === "orders" && <select aria-label="Delivery method" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)} className="rounded-xl border border-white/10 bg-[#151e2c] px-3 py-2.5 text-sm text-slate-200"><option value="all">All methods</option><option value="pickup">Pickup</option><option value="shipping">Shipping</option></select>}</div>}
         </div>
 
-        {error && <div className="mb-5 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">{error} <button onClick={() => void refresh()} className="ml-2 underline">Retry</button></div>}
-        {loading && !orders.length && !products.length ? <div className={`${surface} p-12 text-center text-slate-400`}>Loading your preorder queue from Shopify…</div> : tab === "orders" ? (
+        {tab !== "sales" && error && <div className="mb-5 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">{error} <button onClick={() => void refresh()} className="ml-2 underline">Retry</button></div>}
+        {tab === "sales" ? <SalesDashboard /> : loading && !orders.length && !products.length ? <div className={`${surface} p-12 text-center text-slate-400`}>Loading your preorder queue from Shopify…</div> : tab === "orders" ? (
           <section className={`${surface} overflow-hidden`}>
             <div className="flex items-center justify-between border-b border-white/10 px-5 py-4"><h3 className="font-semibold text-white">Open orders</h3><span className="text-xs text-slate-400">{visibleOrders.length} shown</span></div>
             {visibleOrders.length ? visibleOrders.map((order) => <div key={order.id} className="border-b border-white/[.06] last:border-0"><button onClick={() => void openOrder(order)} className="flex w-full flex-wrap items-center gap-4 px-5 py-4 text-left transition last:border-0 hover:bg-white/[.05] focus:bg-white/[.05] focus:outline-none sm:flex-nowrap">
