@@ -1,5 +1,7 @@
 "use client";
 
+import Today from "./Today";
+import { Navigation, Icon, type Section } from "./Workspace";
 import OrderComments from "./OrderComments";
 import SalesDashboard from "./SalesDashboard";
 import ItemFulfillment from "./ItemFulfillment";
@@ -20,7 +22,7 @@ type ProductOrder = { orderId: string; orderName: string; hasTimelineComment?: b
 const surface = "rounded-2xl border border-white/10 bg-[#151e2c] shadow-[0_12px_40px_rgba(0,0,0,.15)]";
 
 export default function HomePage() {
-  const [tab, setTab] = useState<"orders" | "products" | "sales">("orders");
+  const [tab, setTab] = useState<Section>("today");
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,9 +63,11 @@ export default function HomePage() {
     }
   }
 
-  useEffect(() => { void refresh(); }, []);
+  const queueActive = tab === "orders" || tab === "products";
+  useEffect(() => { if (queueActive) void refresh(); }, [queueActive]);
 
   useEffect(() => {
+    if (!queueActive) return;
     const sync = () => {
       if (document.visibilityState !== "visible") return;
       void refresh();
@@ -72,7 +76,7 @@ export default function HomePage() {
     const timer = window.setInterval(sync, 20_000);
     window.addEventListener("focus", sync);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", sync); };
-  }, [selectedProduct?.id, batchMethod]);
+  }, [queueActive, selectedProduct?.id, batchMethod]);
 
   function markProcessed(orderId: string) {
     setProcessedOrderIds((previous) => new Set(previous).add(orderId));
@@ -183,27 +187,25 @@ export default function HomePage() {
   const canShip = !!detail && !blockedFulfillments && openFulfillments.length === 1 && openFulfillments[0].deliveryMethod?.methodType === "SHIPPING" && openFulfillments[0].supportedActions.some((a) => a.action === "CREATE_FULFILLMENT");
 
   return (
-    <main className="min-h-screen bg-[#0b1220] text-slate-100">
-      <div className="mx-auto max-w-[1600px] px-5 pb-20 pt-7 md:px-9">
-        <header className="mb-9 flex flex-wrap items-center justify-between gap-5 border-b border-white/10 pb-7">
-          <div className="flex items-center gap-4"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-cyan-300 text-xl font-black text-[#0b1220]">G3</div><div><p className="text-xs font-bold uppercase tracking-[.22em] text-cyan-300">Game 3 / Operations</p><h1 className="text-2xl font-semibold tracking-tight text-white">Preorder workspace</h1></div></div>
-          <button onClick={() => void refresh()} disabled={loading} className="rounded-xl border border-white/15 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:bg-white/10 disabled:opacity-50">{loading ? "Syncing…" : "↻  Refresh orders"}</button>
+    <main className="workspace min-h-screen text-slate-100">
+      <Navigation tab={tab} select={setTab} />
+      <div className="canvas">
+        {tab === "today" ? <Today /> : tab === "sales" ? <SalesDashboard /> : <>
+        <header className="page-heading">
+          <h1>{tab === "orders" ? "Preorders" : "Products"}</h1>
+          <button className="refresh" onClick={() => void refresh()} disabled={loading}><Icon name="refresh" />{loading ? "Syncing…" : "Refresh"}</button>
         </header>
-
-        {tab !== "sales" && <><div className="mb-8"><p className="text-sm text-slate-400">A clear view of every open preorder, from arrival to pickup or shipment.</p><h2 className="mt-2 text-3xl font-semibold tracking-tight text-white md:text-4xl">Today’s queue</h2></div>
         <section className="mb-8 grid gap-4 sm:grid-cols-3">
-          <Stat label="Open preorder orders" value={preorderOrders.length} hint="Across your preorder collection" />
+          <Stat label="Open preorders" value={preorderOrders.length} hint="Across your preorder collection" />
           <Stat label="Pickup queue" value={pickupCount} hint="Customer collection" />
           <Stat label="Preorder units" value={unitCount} hint="Still unfulfilled" />
-        </section></>}
-
+        </section>
         <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex rounded-xl border border-white/10 bg-white/5 p-1"><button onClick={() => setTab("orders")} className={`rounded-lg px-5 py-2.5 text-sm font-semibold transition ${tab === "orders" ? "bg-cyan-300 text-[#0b1220]" : "text-slate-400 hover:text-white"}`}>Orders</button><button onClick={() => setTab("products")} className={`rounded-lg px-5 py-2.5 text-sm font-semibold transition ${tab === "products" ? "bg-cyan-300 text-[#0b1220]" : "text-slate-400 hover:text-white"}`}>Products</button><button onClick={() => setTab("sales")} className={`rounded-lg px-5 py-2.5 text-sm font-semibold transition ${tab === "sales" ? "bg-cyan-300 text-[#0b1220]" : "text-slate-400 hover:text-white"}`}>Sales</button></div>
-          {tab !== "sales" && <div className="flex w-full flex-wrap gap-3 sm:w-auto"><input aria-label="Search orders and products" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search order, product, SKU…" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#151e2c] px-4 py-2.5 text-sm outline-none placeholder:text-slate-500 focus:border-cyan-300 sm:w-72" />{tab === "orders" && <select aria-label="Delivery method" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)} className="rounded-xl border border-white/10 bg-[#151e2c] px-3 py-2.5 text-sm text-slate-200"><option value="all">All methods</option><option value="pickup">Pickup</option><option value="shipping">Shipping</option></select>}</div>}
+          <div className="flex w-full flex-wrap gap-3 sm:w-auto"><input aria-label="Search orders and products" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search order, product, SKU…" className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#151e2c] px-4 py-2.5 text-sm outline-none placeholder:text-slate-500 focus:border-cyan-300 sm:w-72" />{tab === "orders" && <select aria-label="Delivery method" value={filter} onChange={(event) => setFilter(event.target.value as typeof filter)} className="rounded-xl border border-white/10 bg-[#151e2c] px-3 py-2.5 text-sm text-slate-200"><option value="all">All methods</option><option value="pickup">Pickup</option><option value="shipping">Shipping</option></select>}</div>
         </div>
 
-        {tab !== "sales" && error && <div className="mb-5 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">{error} <button onClick={() => void refresh()} className="ml-2 underline">Retry</button></div>}
-        {tab === "sales" ? <SalesDashboard /> : loading && !orders.length && !products.length ? <div className={`${surface} p-12 text-center text-slate-400`}>Loading your preorder queue from Shopify…</div> : tab === "orders" ? (
+        {error && <div className="mb-5 rounded-xl border border-rose-400/30 bg-rose-400/10 p-4 text-sm text-rose-200">{error} <button onClick={() => void refresh()} className="ml-2 underline">Retry</button></div>}
+        {loading && !orders.length && !products.length ? <div className={`${surface} p-12 text-center text-slate-400`}>Loading your preorder queue from Shopify…</div> : tab === "orders" ? (
           <section className={`${surface} overflow-hidden`}>
             <div className="flex items-center justify-between border-b border-white/10 px-5 py-4"><h3 className="font-semibold text-white">Open orders</h3><span className="text-xs text-slate-400">{visibleOrders.length} shown</span></div>
             {visibleOrders.length ? visibleOrders.map((order) => <div key={order.id} className="border-b border-white/[.06] last:border-0"><button onClick={() => void openOrder(order)} className="flex w-full flex-wrap items-center gap-4 px-5 py-4 text-left transition last:border-0 hover:bg-white/[.05] focus:bg-white/[.05] focus:outline-none sm:flex-nowrap">
@@ -213,6 +215,7 @@ export default function HomePage() {
             </button>{order.hasTimelineComment && <div className="px-5 pb-4"><OrderComments orderId={order.legacyResourceId} hasTimelineComment={order.hasTimelineComment} /></div>}</div>) : <Empty text={search ? "No orders match your search." : "No open preorder orders in this view."} />}
           </section>
         ) : <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{visibleProducts.length ? visibleProducts.map((product) => <button key={product.id} onClick={() => void openProduct(product)} className={`${surface} flex min-h-36 gap-4 p-4 text-left transition hover:border-cyan-300/40 hover:bg-[#1b2737]`}><img src={product.image || "/favicon.ico"} alt="" className="h-24 w-24 shrink-0 rounded-xl bg-white/5 object-cover" /><span className="flex min-w-0 flex-col"><span className="line-clamp-2 font-semibold text-white">{product.title}</span><span className="mt-2 text-xs text-slate-400">{product.rawDate || "Release date TBA"}</span><span className="mt-auto text-sm font-medium text-cyan-300">{product.orderCount} units on open orders →</span></span></button>) : <div className={`${surface} col-span-full`}><Empty text="No products match your search." /></div>}</section>}
+        </>}
       </div>
 
       {selectedOrder && <div className="fixed inset-0 z-50 overflow-y-auto bg-[#0b1220]" role="dialog" aria-modal="true" aria-label={`Order ${selectedOrder.name}`}>

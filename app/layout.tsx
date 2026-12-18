@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Game 3 Pre-Orders",
-  description: "I love you",
+  title: "Game 3 Operations",
+  description: "Daily orders, preorders and sales for Game 3.",
 };
 
 export default function RootLayout({
