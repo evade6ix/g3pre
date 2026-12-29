@@ -83,6 +83,75 @@ function parseReleaseDate(dateStr: string | null): Date | null {
   return parsed;
 }
 
+type Stock = { available: number | null; oversell: boolean };
+type StockNode = {
+  id: string;
+  tracksInventory: boolean;
+  variants: {
+    nodes: { sellableOnlineQuantity: number; inventoryPolicy: string; inventoryItem?: { tracked: boolean } }[];
+    pageInfo: { hasNextPage: boolean; endCursor: string | null };
+  };
+};
+
+async function readStock(ids: string[], cursor: string | null, detailed: boolean) {
+  const data = await shopifyAdminFetch<{ nodes: (StockNode | null)[] }>(`
+    query PreorderStock($ids: [ID!]!, $cursor: String) {
+      nodes(ids: $ids) {
+        ... on Product {
+          id tracksInventory
+          variants(first: 20, after: $cursor) {
+            nodes { sellableOnlineQuantity inventoryPolicy ${detailed ? "inventoryItem { tracked }" : ""} }
+            pageInfo { hasNextPage endCursor }
+          }
+        }
+      }
+    }`, { ids, cursor });
+  return data.nodes;
+}
+
+// Keep the order queue usable even if inventory access fails.
+async function currentStock(ids: string[]) {
+  const result = new Map<string, Stock>();
+  let detailed = true;
+  for (let i = 0; i < ids.length; i += 15) {
+    const batch = ids.slice(i, i + 15);
+    try {
+      let rows: (StockNode | null)[];
+      try {
+        rows = await readStock(batch, null, detailed);
+      } catch (error) {
+        if (!detailed) throw error;
+        detailed = false;
+        rows = await readStock(batch, null, false);
+      }
+      for (const row of rows) {
+        if (!row) continue;
+        const variants = [...row.variants.nodes];
+        let info = row.variants.pageInfo;
+        const seen = new Set<string>();
+        while (info.hasNextPage) {
+          if (!info.endCursor || seen.has(info.endCursor)) throw new Error("Incomplete stock data");
+          seen.add(info.endCursor);
+          const [next] = await readStock([row.id], info.endCursor, detailed);
+          if (!next) throw new Error("Missing product");
+          variants.push(...next.variants.nodes);
+          info = next.variants.pageInfo;
+        }
+        const tracked = variants.length > 0 && variants.every(v =>
+          (v.inventoryItem?.tracked ?? (variants.length === 1 && row.tracksInventory)) &&
+          Number.isFinite(v.sellableOnlineQuantity));
+        result.set(row.id, {
+          available: tracked ? variants.reduce((n, v) => n + Math.max(0, v.sellableOnlineQuantity), 0) : null,
+          oversell: variants.some(v => v.inventoryPolicy === "CONTINUE"),
+        });
+      }
+    } catch {
+      console.warn("Could not load complete preorder stock");
+    }
+  }
+  return result;
+}
+
 export async function GET() {
   try {
     const [collectionProducts, allOrders] = await Promise.all([
@@ -122,11 +191,12 @@ export async function GET() {
       .sort((a, b) => (a.releaseDate?.getTime() ?? Number.MAX_SAFE_INTEGER) -
         (b.releaseDate?.getTime() ?? Number.MAX_SAFE_INTEGER));
 
+    const stock = await currentStock(products.map(p => p.id));
     return NextResponse.json({
       ok: true,
       count: products.length,
       scannedUnfulfilledOrders: allOrders.length,
-      products,
+      products: products.map(p => ({ ...p, stock: stock.get(p.id) ?? null })),
     });
   } catch (error) {
     return NextResponse.json(

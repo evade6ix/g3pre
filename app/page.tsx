@@ -11,7 +11,20 @@ import { useEffect, useMemo, useState } from "react";
 import BatchOrderWorkspace from "./BatchOrderWorkspace";
 import CustomerOrdersDrawer, { customerPreorders, type CustomerIdentity } from "./CustomerOrdersDrawer";
 
-type Product = { id: string; title: string; handle: string; image: string | null; rawDate: string | null; orderCount: number };
+type Product = { id: string; title: string; handle: string; image: string | null; rawDate: string | null; orderCount: number; stock?: { available: number | null; oversell: boolean } | null };
+
+function allocation(product: Product) {
+  const sold = product.orderCount;
+  const available = product.stock?.available ?? null;
+  const total = available === null ? null : sold + available;
+  const percent = total ? sold / total * 100 : null;
+  const status = available === null ? "Stock unknown" :
+    product.stock?.oversell ? "Overselling allowed" :
+    available === 0 ? "Sold out" : available <= 5 ? "Low stock" : "In stock";
+  return { sold, available, total, percent, status };
+}
+
+
 type Item = { productId?: string | null; title: string; variantTitle?: string | null; sku?: string | null; quantity: number; currentQuantity?: number; unfulfilledQuantity?: number; image?: string | null };
 type Order = { id: string; legacyResourceId: string; adminUrl: string; name: string; createdAt: string; hasTimelineComment?: boolean; shippingMethod: string; fulfillmentMethod: "pickup" | "shipping"; customerId?: string | null; customerName?: string | null; customerEmail?: string | null; shippingAddress?: { address1: string | null; zip: string | null } | null; items: Item[] };
 type Address = { name: string | null; company: string | null; address1: string | null; address2: string | null; city: string | null; province: string | null; zip: string | null; country: string | null; phone: string | null };
@@ -214,7 +227,40 @@ export default function HomePage() {
               <span className="hidden shrink-0 text-right text-xs text-slate-400 md:block">{formatDate(order.createdAt)}<br /><span className="text-slate-500">{order.items.reduce((sum, item) => sum + remainingQuantity(item), 0)} remaining</span></span><span className="ml-auto text-cyan-300">→</span>
             </button>{order.hasTimelineComment && <div className="px-5 pb-4"><OrderComments orderId={order.legacyResourceId} hasTimelineComment={order.hasTimelineComment} /></div>}</div>) : <Empty text={search ? "No orders match your search." : "No open preorder orders in this view."} />}
           </section>
-        ) : <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{visibleProducts.length ? visibleProducts.map((product) => <button key={product.id} onClick={() => void openProduct(product)} className={`${surface} flex min-h-36 gap-4 p-4 text-left transition hover:border-cyan-300/40 hover:bg-[#1b2737]`}><img src={product.image || "/favicon.ico"} alt="" className="h-24 w-24 shrink-0 rounded-xl bg-white/5 object-cover" /><span className="flex min-w-0 flex-col"><span className="line-clamp-2 font-semibold text-white">{product.title}</span><span className="mt-2 text-xs text-slate-400">{product.rawDate || "Release date TBA"}</span><span className="mt-auto text-sm font-medium text-cyan-300">{product.orderCount} units on open orders →</span></span></button>) : <div className={`${surface} col-span-full`}><Empty text="No products match your search." /></div>}</section>}
+        ) : <section className="space-y-4">
+          <p className="text-sm leading-6 text-slate-400">Sold counts units on open orders. Available shows online stock. Current allocation is their sum. Select a product to view orders.</p>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {visibleProducts.length ? visibleProducts.map((product) => {
+              const { sold, available, total, percent, status } = allocation(product);
+              const tone = status === "Sold out" ? "text-rose-400" : status === "In stock" ? "text-emerald-400" :
+                available === null ? "text-slate-400" : "text-amber-300";
+              return <button key={product.id} onClick={() => void openProduct(product)}
+                className={`${surface} flex min-w-0 flex-col gap-4 p-4 text-left transition hover:border-cyan-300/40 hover:bg-[#1b2737] focus-visible:outline-cyan-300`}>
+                <span className="flex w-full items-center gap-3">
+                  <img src={product.image || "/favicon.ico"} alt="" className="h-16 w-16 shrink-0 rounded-xl bg-white/5 object-cover" />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold leading-5 text-white">{product.title}</span>
+                    <span className="mt-1 block text-xs text-slate-400">{product.rawDate || "Release date TBA"}</span>
+                  </span>
+                </span>
+                <span className="mt-auto grid w-full grid-cols-3 rounded-xl bg-black/20 py-3 text-center text-xs text-slate-400">
+                  <span>Allocation<strong className="block text-xl tabular-nums text-white">{total ?? "—"}</strong></span>
+                  <span className="border-x border-white/10">Sold<strong className="block text-xl tabular-nums text-cyan-300">{sold}</strong></span>
+                  <span>Available<strong className={`block text-xl tabular-nums ${tone}`}>{available ?? "—"}</strong></span>
+                </span>
+                <span className={`block w-full ${tone}`}>
+                  <span className="mb-2 flex flex-wrap justify-between gap-1 text-xs font-semibold">
+                    <span>{status}</span>
+                    <span className="text-slate-300">{percent === null ? "—" : (percent === 100 ? "100" : Math.floor(percent * 10) / 10) + "%"} sell-through</span>
+                  </span>
+                  <span className="block h-1.5 overflow-hidden rounded-full bg-white/10">
+                    <span className="block h-full rounded-full bg-current" style={{ width: `${percent ?? 0}%` }} />
+                  </span>
+                </span>
+              </button>;
+            }) : <div className={`${surface} col-span-full`}><Empty text="No products match your search." /></div>}
+          </div>
+        </section>}
         </>}
       </div>
 
